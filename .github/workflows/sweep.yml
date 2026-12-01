@@ -3,10 +3,13 @@ on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
+concurrency:
+  group: sweep
+  cancel-in-progress: false
 jobs:
   sweep:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 6
     steps:
       - uses: actions/setup-node@v4
         with:
@@ -18,4 +21,9 @@ jobs:
         run: |
           mkdir bot && cd bot
           npx -y -p @tgcloud/cli tgcloud pull
-          npx -y -p @tgcloud/cli tgcloud run handlers/message '{ message_id: 0, chat: { id: 0, type: "cron" } }'
+          # Keep going (max ~4 min) only while a broadcast / acceptall is running.
+          for i in $(seq 1 12); do
+            out=$(npx -y -p @tgcloud/cli tgcloud run handlers/message '{ message_id: 0, chat: { id: 0, type: "cron" } }' 2>&1 || true)
+            echo "$out" | tail -2
+            echo "$out" | grep -q "< busy" || break
+          done
